@@ -21,6 +21,14 @@ log = logging.getLogger("codejail")
 # pieces, such as subprocess.Popen wants.
 COMMANDS = {}
 
+# The environment the jailed command is started with. It must not end up
+# empty: Debian trixie's sudo 1.9.16p2-3+deb13u5 segfaults when it starts with
+# no environment variables. glibc removes variables such as TMPDIR and LD_*
+# from a setuid program's environment before sudo sees it, so the variable has
+# to be one glibc keeps. sudo's env_reset then drops it, so jailed code does
+# not see it.
+JAILED_PROCESS_ENV = {"CODEJAIL": "1"}
+
 
 def configure(command, bin_path, user=None):
     """
@@ -323,7 +331,7 @@ def jail_code(command, code=None, files=None, extra_files=None, argv=None,
 
         # Run the subprocess.
         status, stdout, stderr = run_subprocess_fn(
-            cmd=cmd, cwd=homedir, env={}, slug=slug,
+            cmd=cmd, cwd=homedir, env=JAILED_PROCESS_ENV, slug=slug,
             stdin=stdin,
             realtime=effective_limits["REALTIME"],
             rlimits=create_rlimits(effective_limits),
