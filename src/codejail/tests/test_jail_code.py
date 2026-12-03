@@ -484,18 +484,14 @@ class TestLimits(JailCodeHelpersMixin, TestCase):
     def test_subprocess_environment_survives_setuid(self):
         # Debian trixie's sudo 1.9.16p2-3+deb13u5 segfaults when it starts with
         # an empty environment, so every jailed run would exit with -11. glibc
-        # strips these variables from a setuid program's environment, so at
-        # least one variable has to be something else.
-        glibc_unsecure = {"GCONV_PATH", "GETCONF_DIR", "GLIBC_TUNABLES", "HOSTALIASES",
-                          "LOCALDOMAIN", "LOCPATH", "MALLOC_TRACE", "NIS_PATH",
-                          "NLSPATH", "RESOLV_HOST_CONF", "RES_OPTIONS", "TMPDIR", "TZDIR"}
+        # strips TMPDIR, LD_* and similar variables from a setuid program's
+        # environment, so a replacement has to be checked on trixie before it
+        # changes this expectation. CI does not run on trixie.
         fake_run = mock.Mock(return_value=(0, b"", b""))
         with mock.patch("codejail.jail_code.run_subprocess", fake_run), \
                 mock.patch("codejail.jail_code.run_subprocess_through_proxy", fake_run):
             jailpy(code="print('Hello, world!')")
-        env = fake_run.call_args_list[0].kwargs["env"]
-        surviving = [name for name in env if name not in glibc_unsecure and not name.startswith("LD_")]
-        self.assertTrue(surviving)
+        self.assertEqual(fake_run.call_args_list[0].kwargs["env"], {"CODEJAIL": "1"})
 
     def test_marker_variable_is_not_visible(self):
         res = jailpy(code="import os; print('CODEJAIL' in os.environ)")
